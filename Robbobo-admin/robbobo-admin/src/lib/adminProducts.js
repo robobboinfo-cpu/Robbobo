@@ -4,6 +4,16 @@ const CREATE_PRODUCT_RPC = 'create_admin_product'
 const UPDATE_PRODUCT_RPC = 'update_admin_product'
 const DELETE_PRODUCT_RPC = 'delete_admin_product'
 
+const normalizeImages = (images, fallbackImage) => {
+  const list = Array.isArray(images) ? images : []
+  const normalized = list.map((item) => String(item || '').trim()).filter(Boolean)
+
+  if (normalized.length) return normalized
+
+  const primary = String(fallbackImage || '').trim()
+  return primary ? [primary] : []
+}
+
 const buildRpcPayload = (payload = {}, actor = {}) => ({
   p_actor_user_id: actor?.id || null,
   p_actor_email: String(actor?.email || '').trim().toLowerCase() || null,
@@ -17,7 +27,7 @@ const buildRpcPayload = (payload = {}, actor = {}) => ({
   p_source_merchant: payload.source_merchant,
   p_old_price: payload.old_price,
   p_image: payload.image,
-  p_images: payload.images || [],
+  p_images: normalizeImages(payload.images, payload.image),
   p_specs: payload.specs || {},
   p_rating: payload.rating,
   p_reviews_count: payload.reviews_count,
@@ -35,7 +45,7 @@ export const saveAdminProduct = async ({
     throw new Error('Supabase is not configured for product saves.')
   }
 
-  if (authMode === 'staff') {
+  if (authMode !== 'local') {
     if (productId) {
       const { error } = await supabase.rpc(UPDATE_PRODUCT_RPC, {
         p_product_id: productId,
@@ -50,13 +60,7 @@ export const saveAdminProduct = async ({
     return { id: data || null }
   }
 
-  const query = productId
-    ? supabase.from('products').update(payload).eq('id', productId).select('id').single()
-    : supabase.from('products').insert([payload]).select('id').single()
-
-  const { data, error } = await query
-  if (error) throw error
-  return { id: data?.id || productId || null }
+  throw new Error('Local admin mode cannot save products.')
 }
 
 export const deleteAdminProduct = async ({
@@ -69,7 +73,7 @@ export const deleteAdminProduct = async ({
     throw new Error('Supabase is not configured for product deletes.')
   }
 
-  if (authMode === 'staff') {
+  if (authMode !== 'local') {
     const { error } = await supabase.rpc(DELETE_PRODUCT_RPC, {
       p_product_id: productId,
       p_actor_user_id: actor?.id || null,
@@ -80,6 +84,5 @@ export const deleteAdminProduct = async ({
     return
   }
 
-  const { error } = await supabase.from('products').delete().eq('id', productId)
-  if (error) throw error
+  throw new Error('Local admin mode cannot delete products.')
 }
